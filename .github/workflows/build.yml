@@ -2,10 +2,18 @@ name: Build debug APK
 
 on:
   push:
-    branches: [main, sidebar-like-screenshot]
+    branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:
+
+# A push to a PR branch used to trigger both a push run and a PR run
+# for the same commit. Keep one run per ref, and pass the workflow
+# token to setup-java so resolving the JetBrains JDK version does
+# not hit the unauthenticated GitHub API rate limit.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
@@ -28,12 +36,14 @@ jobs:
         with:
           java-version: '17'
           distribution: temurin
+          token: ${{ github.token }}
 
       - name: Set up JetBrains JDK 21 (Gradle daemon)
         uses: actions/setup-java@v5
         with:
           java-version: '21'
           distribution: jetbrains
+          token: ${{ github.token }}
 
       # Do NOT use android-actions/setup-android@v3 here.
       # Its default installs the deprecated 'tools' package, which
