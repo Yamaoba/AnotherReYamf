@@ -30,11 +30,11 @@ data class Config(
     var portraitY: Int = 0,
     var landscapeY: Int = 0,
     var favApps: MutableList<FavApps> = mutableListOf(),
-    var launchSideBarAtBoot: Boolean = false,
+    var launchSideBarAtBoot: Boolean = true,
     var enableSidebar: Boolean = true,
     var sidebarTransparency: Int = 80,
     var windowRoundedCorner: Int = 20,
-    var sidebarPosition: Boolean = false,
+    var sidebarPosition: Boolean = true // true = right edge, as in screenshot,
     /*
      * animationSpeed: duration in milliseconds for window animations.
      * 0   = disabled (instant, no animation)
