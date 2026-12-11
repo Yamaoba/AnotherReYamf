@@ -34,7 +34,7 @@ data class Config(
     var enableSidebar: Boolean = true,
     var sidebarTransparency: Int = 80,
     var windowRoundedCorner: Int = 20,
-    var sidebarPosition: Boolean = true // true = right edge, as in screenshot,
+    var sidebarPosition: Boolean = true, // true = right edge, as in screenshot
     /*
      * animationSpeed: duration in milliseconds for window animations.
      * 0   = disabled (instant, no animation)
