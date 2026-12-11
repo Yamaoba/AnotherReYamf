@@ -42,6 +42,12 @@ android {
     }
     buildTypes {
         release {
+            // Personal fork: sign the optimized build with the debug key so
+            // CI can produce an installable APK. R8 + resource shrinking
+            // were already configured but CI only built the debug variant,
+            // which is debuggable and unoptimized.
+            signingConfig = signingConfigs.getByName("debug")
+            isDebuggable = false
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
@@ -72,12 +78,10 @@ dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.activity)
-    implementation(libs.androidx.constraintlayout)
-    implementation(libs.androidx.wear)
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.graphics)
-    implementation(libs.androidx.compose.ui.tooling.preview)
+    debugImplementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.activity.ktx)
@@ -86,7 +90,6 @@ dependencies {
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
-    implementation(libs.androidx.preference.ktx)
 
     compileOnly(project(":android-stub"))
     compileOnly(libs.rikka.hidden.stub)
@@ -108,8 +111,6 @@ dependencies {
     //material
     implementation(libs.material)
 
-    //glide
-    implementation (libs.glide)
 
     //room
     implementation(libs.androidx.room.runtime)

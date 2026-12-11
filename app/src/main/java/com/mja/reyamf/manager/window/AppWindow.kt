@@ -10,12 +10,9 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.res.Configuration
 import android.graphics.Bitmap
-import android.graphics.ColorMatrix
-import android.graphics.ColorMatrixColorFilter
 import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.graphics.RenderEffect
-import android.graphics.Shader
 import android.graphics.SurfaceTexture
 import androidx.core.graphics.drawable.toBitmap
 import android.hardware.display.DisplayManager
@@ -37,7 +34,6 @@ import android.view.WindowInsets
 import android.view.WindowInsetsAnimation
 import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
-import androidx.annotation.RequiresApi
 import androidx.appcompat.view.ContextThemeWrapper
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -68,13 +64,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlin.math.floor
 import kotlin.math.pow
-import kotlin.math.roundToInt
-import kotlin.math.sign
 import kotlin.math.sqrt
 
 @SuppressLint("ClickableViewAccessibility")
@@ -89,17 +81,6 @@ class AppWindow(
         const val TAG = "reYAMF_AppWindow"
         const val ACTION_RESET_ALL_WINDOW = "com.mja.reyamf.ui.window.action.ACTION_RESET_ALL_WINDOW"
 
-        // Fallback (API < 31 or SurfaceView): CPU box blur on a small snapshot. The box radius
-        // is derived from GPU_BLUR_RADIUS_DP so both paths look about the same.
-        private const val LIVE_BLUR_MAX_EDGE = 120   
-        private const val LIVE_BLUR_PASSES = 3     
-        private const val LIVE_BLUR_INTERVAL_MS = 16L
-
-        // GPU path (API 31+ and TextureView): RenderEffect on the live surface view.
-        private const val GPU_BLUR_RADIUS_DP = 12      
-        private const val GPU_BLUR_ANIM_IN_MS = 300L
-        private const val GPU_BLUR_ANIM_OUT_MS = 300L
-        private const val GPU_BLUR_DIM = 1f           
     }
 
     private val themedContext = ContextThemeWrapper(context, R.style.Theme_Reyamf)
@@ -130,19 +111,6 @@ class AppWindow(
     private var collapsedLongPressJob: Job? = null
     private var isCollapsedLongPressed = false
     private var collapsedAnimator: ValueAnimator? = null
-    private var blurBitmap by mutableStateOf<Bitmap?>(null)
-    private var blurJob: Job? = null
-    private var blurEpoch = 0
-    private var captureBitmap: Bitmap? = null
-    private val blurBuffers = arrayOfNulls<Bitmap>(3)
-    private var blurBufferIndex = 0
-    private var blurPxA: IntArray? = null
-    private var blurPxB: IntArray? = null
-    @Volatile private var liveBlurRadius = 1
-
-    // GPU blur state.
-    private var gpuBlurAnimator: ValueAnimator? = null
-    private var gpuBlurRadiusPx = 0f
 
     private var taskIcon by mutableStateOf<Bitmap?>(null)
     private var windowWidthDp by mutableStateOf(config.defaultWindowWidth.dp)
@@ -214,11 +182,13 @@ class AppWindow(
             }
         }
 
+        // Config.surfaceView: 0 = TextureView, 1 = SurfaceView (default).
+        // SurfaceView is composited directly by SurfaceFlinger and is much
+        // lighter than TextureView, which copies every frame through GL.
+        // This mapping previously disagreed with the Settings dropdown, so
+        // the default "Surface View" actually created a TextureView.
         surfaceView = when (config.surfaceView) {
-            0 -> SurfaceView(themedContext).apply {
-                holder.addCallback(this@AppWindow)
-            }
-            1 -> TextureView(themedContext).apply {
+            0 -> TextureView(themedContext).apply {
                 surfaceTextureListener = this@AppWindow
             }
             else -> SurfaceView(themedContext).apply {
@@ -333,8 +303,8 @@ class AppWindow(
                         isMini = isMini,
                         isSuperShown = isSuperShown,
                         isClosing = isClosing,
-                        blurBitmap = blurBitmap,
-                        gpuBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && surfaceView is TextureView,
+                        blurBitmap = null,
+                        gpuBlur = false,
                         taskIcon = taskIcon,
                         windowWidthDp = previewWidthDp,
                         windowHeightDp = previewHeightDp,
@@ -494,214 +464,20 @@ class AppWindow(
         }
     }
 
+    // The window menu uses a solid scrim (see AppWindowScreen). The old
+    // live blur (GPU RenderEffect on TextureView, or a 16 ms CPU box-blur
+    // loop on SurfaceView) cost a full-surface pass for a menu backdrop.
     private fun showSuperLayout() {
+        imeAnimator?.cancel()
+        imeAnimator = null
         isSuperShown = true
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && surfaceView is TextureView) {
-            animateGpuBlurTo(gpuBlurTargetPx())
-        } else {
-            startLiveBlur()
-        }
     }
 
     private fun hideSuperLayout(onEnd: (() -> Unit)? = null) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && surfaceView is TextureView) {
-            animateGpuBlurTo(0f)
-        } else {
-            stopLiveBlur()
-        }
-        isSuperShown = false
-        onEnd?.invoke()
-    }
-
-    private fun gpuBlurTargetPx(): Float = GPU_BLUR_RADIUS_DP.dpToPx().toFloat()
-
-    @RequiresApi(Build.VERSION_CODES.S)
-    private fun applyGpuBlur(radiusPx: Float) {
-        gpuBlurRadiusPx = radiusPx
-        if (radiusPx < 0.5f) {
-            surfaceView.setRenderEffect(null)
-            return
-        }
-        // CLAMP keeps the edges from fading to transparent/dark.
-        val blur = RenderEffect.createBlurEffect(radiusPx, radiusPx, Shader.TileMode.CLAMP)
-        val effect = if (GPU_BLUR_DIM < 1f) {
-            val progress = (radiusPx / gpuBlurTargetPx()).coerceIn(0f, 1f)
-            val s = 1f - (1f - GPU_BLUR_DIM) * progress
-            val dim = RenderEffect.createColorFilterEffect(
-                ColorMatrixColorFilter(ColorMatrix().apply { setScale(s, s, s, 1f) })
-            )
-            // Inner effect (blur) runs first, then the outer (dim).
-            RenderEffect.createChainEffect(dim, blur)
-        } else {
-            blur
-        }
-        surfaceView.setRenderEffect(effect)
-    }
-
-    @RequiresApi(Build.VERSION_CODES.S)
-    private fun animateGpuBlurTo(target: Float) {
-        gpuBlurAnimator?.cancel()
-        gpuBlurAnimator = null
         imeAnimator?.cancel()
         imeAnimator = null
-        if (isDestroyed) return
-        gpuBlurAnimator = ValueAnimator.ofFloat(gpuBlurRadiusPx, target).apply {
-            duration = if (target > 0f) GPU_BLUR_ANIM_IN_MS else GPU_BLUR_ANIM_OUT_MS
-            addUpdateListener {
-                if (!isDestroyed) applyGpuBlur(it.animatedValue as Float)
-            }
-            start()
-        }
-    }
-
-    private fun startLiveBlur() {
-        blurJob?.cancel()
-        val epoch = ++blurEpoch
-        blurJob = CoroutineScope(Dispatchers.Default).launch {
-            while (isActive && epoch == blurEpoch) {
-                val shot = withContext(Dispatchers.Main) {
-                    if (epoch != blurEpoch || !isSuperShown || isDestroyed) null
-                    else captureWindowFrame()
-                }
-                if (shot == null) {
-                    if (surfaceView !is TextureView) break
-                    delay(LIVE_BLUR_INTERVAL_MS)
-                    continue
-                }
-                val blurred = runCatching { boxBlur(shot, liveBlurRadius) }.getOrNull()
-                val published = withContext(Dispatchers.Main) {
-                    if (epoch != blurEpoch || !isSuperShown || isDestroyed || blurred == null) {
-                        false
-                    } else {
-                        blurBitmap = blurred
-                        true
-                    }
-                }
-                if (!published && (epoch != blurEpoch || !isSuperShown || isDestroyed)) break
-                delay(LIVE_BLUR_INTERVAL_MS)
-            }
-        }
-    }
-
-    private fun stopLiveBlur(recycleNow: Boolean = false) {
-        blurEpoch++
-        blurJob?.cancel()
-        blurJob = null
-        blurBitmap = null
-        val pending = ArrayList<Bitmap>(6)
-        captureBitmap?.let { pending.add(it) }
-        blurBuffers.forEach { it?.let(pending::add) }
-        captureBitmap = null
-        blurBuffers.fill(null)
-        blurBufferIndex = 0
-        blurPxA = null
-        blurPxB = null
-        val recycle = {
-            pending.forEach { bmp ->
-                if (!bmp.isRecycled) runCatching { bmp.recycle() }
-            }
-        }
-        if (recycleNow || !::composeView.isInitialized) {
-            recycle()
-        } else {
-            composeView.postDelayed(recycle, 400)
-        }
-    }
-
-    private fun captureWindowFrame(): Bitmap? {
-        val tv = surfaceView as? TextureView ?: return null
-        if (!tv.isAvailable) return null
-        val w = tv.width
-        val h = tv.height
-        if (w <= 0 || h <= 0) return null
-        val scale = LIVE_BLUR_MAX_EDGE.toFloat() / maxOf(w, h)
-        val bw = (w * scale).toInt().coerceAtLeast(1)
-        val bh = (h * scale).toInt().coerceAtLeast(1)
-        val sigma = gpuBlurTargetPx() * scale
-        val rr = 3f * sigma * sigma / LIVE_BLUR_PASSES
-        liveBlurRadius = ((sqrt(1f + 4f * rr) - 1f) / 2f).roundToInt()
-            .coerceIn(1, maxOf(1, minOf(bw, bh) / 2))
-        var bmp = captureBitmap
-        if (bmp == null || bmp.width != bw || bmp.height != bh || bmp.isRecycled) {
-            bmp = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
-            captureBitmap = bmp
-        }
-        return tv.getBitmap(bmp)
-    }
-
-    /**
-     * Separable box blur, [LIVE_BLUR_PASSES] passes per axis (close to a Gaussian), with
-     * edge clamping like the GPU path. All integer running sums, so nothing drifts from
-     * frame to frame. Writes the buffer Compose is not showing. Runs on the blur coroutine.
-     */
-    private fun boxBlur(src: Bitmap, radius: Int): Bitmap? {
-        val w = src.width
-        val h = src.height
-        if (w <= 1 || h <= 1) return src
-
-        val n = w * h
-        val a = blurPxA?.takeIf { it.size == n } ?: IntArray(n).also { blurPxA = it }
-        val b = blurPxB?.takeIf { it.size == n } ?: IntArray(n).also { blurPxB = it }
-        src.getPixels(a, 0, w, 0, 0, w, h)
-
-        repeat(LIVE_BLUR_PASSES) {
-            boxBlurAxis(a, b, w, h, radius, horizontal = true)
-            boxBlurAxis(b, a, w, h, radius, horizontal = false)
-        }
-
-        val index = (blurBufferIndex + 1) % blurBuffers.size
-        var dst = blurBuffers[index]
-        if (dst == null || dst.width != w || dst.height != h || dst.isRecycled) {
-            dst = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-            blurBuffers[index] = dst
-        }
-        dst.setPixels(a, 0, w, 0, 0, w, h)
-        blurBufferIndex = index
-        return dst
-    }
-
-    /** One box-blur pass along one axis. Blurs RGB only; the output is always opaque. */
-    private fun boxBlurAxis(
-        src: IntArray, dst: IntArray, w: Int, h: Int, r: Int, horizontal: Boolean
-    ) {
-        val len = if (horizontal) w else h    
-        val lines = if (horizontal) h else w     
-        val step = if (horizontal) 1 else w   
-        val lineStep = if (horizontal) w else 1 
-        val div = 2 * r + 1
-        val half = div / 2
-        val last = len - 1
-
-        for (line in 0 until lines) {
-            val base = line * lineStep
-
-            val first = src[base]
-            var sr = ((first shr 16) and 0xFF) * r
-            var sg = ((first shr 8) and 0xFF) * r
-            var sb = (first and 0xFF) * r
-            for (k in 0..r) {
-                val p = src[base + minOf(k, last) * step]
-                sr += (p shr 16) and 0xFF
-                sg += (p shr 8) and 0xFF
-                sb += p and 0xFF
-            }
-
-            var o = base
-            for (i in 0 until len) {
-                dst[o] = (0xFF shl 24) or
-                        (((sr + half) / div) shl 16) or
-                        (((sg + half) / div) shl 8) or
-                        ((sb + half) / div)
-
-                // Slide the window: add pixel i + r + 1, drop pixel i - r (both clamped).
-                val add = src[base + minOf(i + r + 1, last) * step]
-                val sub = src[base + maxOf(i - r, 0) * step]
-                sr += ((add shr 16) and 0xFF) - ((sub shr 16) and 0xFF)
-                sg += ((add shr 8) and 0xFF) - ((sub shr 8) and 0xFF)
-                sb += (add and 0xFF) - (sub and 0xFF)
-                o += step
-            }
-        }
+        isSuperShown = false
+        onEnd?.invoke()
     }
 
     private fun startMinimize() {
@@ -775,11 +551,8 @@ class AppWindow(
         isDestroyed = true
         Log.d(TAG, "onDestroy: displayId=$displayId")
 
-        gpuBlurAnimator?.cancel()
-        gpuBlurAnimator = null
         imeAnimator?.cancel()
         imeAnimator = null
-        stopLiveBlur(recycleNow = true)
         sizeAnimationJob?.cancel()
         sizeAnimationJob = null
         xAnimation?.cancel()

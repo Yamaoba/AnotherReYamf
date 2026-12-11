@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
@@ -46,6 +47,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -83,9 +85,15 @@ fun AppListScreen(
     var visible by remember { mutableStateOf(false) }
     var isPinned by remember { mutableStateOf(false) }
     var isMaximized by remember { mutableStateOf(false) }
+    var currentPage by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(Unit) {
         visible = true
+    }
+
+    // New search or user tab always starts back on the first page.
+    LaunchedEffect(searchQuery, selectedUserId) {
+        currentPage = 0
     }
 
     val context = LocalContext.current
@@ -111,6 +119,16 @@ fun AppListScreen(
         }
         matched.sortedWith(compareBy(collator) { it.second }).map { it.first }
     }
+
+    // Pagination like the screenshot: 6 columns x 7 rows = 42 apps per page,
+    // with dots below the grid instead of a scrolling list.
+    val pageSize = 42
+    val pageCount = maxOf(1, (filteredApps.size + pageSize - 1) / pageSize)
+    val safePage = currentPage.coerceIn(0, pageCount - 1)
+    val pageApps = filteredApps.subList(
+        safePage * pageSize,
+        minOf((safePage + 1) * pageSize, filteredApps.size)
+    )
 
     Box(
         modifier = Modifier
@@ -240,12 +258,53 @@ fun AppListScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        items(filteredApps, key = { "${it.userId}_${it.activityInfo.componentName.flattenToString()}" }) { appInfo ->
+                        items(pageApps, key = { "${it.userId}_${it.activityInfo.componentName.flattenToString()}" }) { appInfo ->
                             AppGridItem(
                                 appInfo = appInfo,
                                 onClick = { onAppClick(appInfo) },
                                 onLongClick = { onAppLongClick(appInfo) }
                             )
+                        }
+                    }
+
+                    // Page dots + back / forward, like the screenshot. Hidden
+                    // when everything fits on one page.
+                    if (pageCount > 1) {
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            TextButton(
+                                onClick = { if (safePage > 0) currentPage = safePage - 1 },
+                                enabled = safePage > 0
+                            ) {
+                                Text("‹")
+                            }
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                repeat(pageCount) { index ->
+                                    Box(
+                                        modifier = Modifier
+                                            .size(8.dp)
+                                            .clip(CircleShape)
+                                            .background(
+                                                if (index == safePage) MaterialTheme.colorScheme.primary
+                                                else MaterialTheme.colorScheme.surfaceVariant
+                                            )
+                                            .clickable { currentPage = index }
+                                    )
+                                }
+                            }
+                            TextButton(
+                                onClick = { if (safePage < pageCount - 1) currentPage = safePage + 1 },
+                                enabled = safePage < pageCount - 1
+                            ) {
+                                Text("›")
+                            }
                         }
                     }
                 }
