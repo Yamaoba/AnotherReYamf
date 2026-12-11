@@ -25,13 +25,20 @@ jobs:
           java-version: '17'
           distribution: temurin
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install Android 37 platform
-        # compileSdk is 37; targetSdk is 36. Install both so the
-        # build does not depend on what the runner pre-installs.
-        run: sdkmanager "platforms;android-37" "platforms;android-36"
+      # Do NOT use android-actions/setup-android@v3 here.
+      # Its default installs the deprecated 'tools' package, which
+      # was removed from cmdline-tools 16.0, so it fails with
+      # "Failed to find package 'tools'".
+      # ubuntu-latest already ships the Android SDK in $ANDROID_HOME.
+      - name: Install Android platforms
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | sort | tail -n 1)
+          fi
+          echo "Using $SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" "platforms;android-37" "platforms;android-36"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v3
