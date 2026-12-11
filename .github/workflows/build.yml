@@ -38,7 +38,8 @@ jobs:
           fi
           echo "Using $SDKMANAGER"
           yes | "$SDKMANAGER" --licenses > /dev/null || true
-          "$SDKMANAGER" "platforms;android-37" "platforms;android-36"
+          # API 37 packages carry a minor version: android-37.0, not android-37
+          "$SDKMANAGER" "platforms;android-37.0" "platforms;android-36"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v3
