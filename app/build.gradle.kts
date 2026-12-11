@@ -49,6 +49,10 @@ android {
             val keystorePath = System.getenv("KEYSTORE_PATH")
             if (!keystorePath.isNullOrBlank()) {
                 storeFile = file(keystorePath)
+                // The CI keystore is PKCS12; without this AGP assumes JKS
+                // from the .keystore extension and fails with EOFException
+                // in packageRelease.
+                storeType = "PKCS12"
                 storePassword = System.getenv("KEYSTORE_PASSWORD")
                 keyAlias = System.getenv("KEY_ALIAS")
                 keyPassword = System.getenv("KEY_PASSWORD")
