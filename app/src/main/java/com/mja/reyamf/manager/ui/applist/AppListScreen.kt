@@ -81,6 +81,8 @@ fun AppListScreen(
 ) {
     var searchQuery by remember { mutableStateOf("") }
     var visible by remember { mutableStateOf(false) }
+    var isPinned by remember { mutableStateOf(false) }
+    var isMaximized by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         visible = true
@@ -117,7 +119,7 @@ fun AppListScreen(
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
-                onClick = onDismiss
+                onClick = { if (!isPinned) onDismiss() }
             ),
         contentAlignment = Alignment.Center
     ) {
@@ -129,7 +131,7 @@ fun AppListScreen(
             Card(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 24.dp, vertical = 32.dp)
+                    .padding(horizontal = if (isMaximized) 0.dp else 16.dp, vertical = if (isMaximized) 0.dp else 24.dp)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null
@@ -145,6 +147,29 @@ fun AppListScreen(
                         .fillMaxSize()
                         .padding(16.dp)
                 ) {
+                    // Sidebar header, like the screenshot: title + pin / maximize / close.
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Sidebar",
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        Spacer(modifier = Modifier.weight(1f))
+                        TextButton(onClick = { isPinned = !isPinned }) {
+                            Text(if (isPinned) "Pinned" else "Pin")
+                        }
+                        TextButton(onClick = { isMaximized = !isMaximized }) {
+                            Text(if (isMaximized) "Restore" else "Max")
+                        }
+                        IconButton(onClick = onDismiss) {
+                            Icon(Icons.Default.Clear, contentDescription = "Close")
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
@@ -207,7 +232,7 @@ fun AppListScreen(
                     Spacer(modifier = Modifier.height(12.dp))
 
                     LazyVerticalGrid(
-                        columns = GridCells.Fixed(4),
+                        columns = GridCells.Fixed(6),
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f),
