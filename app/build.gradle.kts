@@ -40,13 +40,31 @@ android {
             )
         )
     }
+    signingConfigs {
+        create("release") {
+            // Stable CI signing key, supplied through environment variables
+            // from GitHub Actions secrets. Without it the signature changes
+            // on every CI run and Android refuses to install over the
+            // previous APK, which also resets the LSPosed scope.
+            val keystorePath = System.getenv("KEYSTORE_PATH")
+            if (!keystorePath.isNullOrBlank()) {
+                storeFile = file(keystorePath)
+                storePassword = System.getenv("KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("KEY_ALIAS")
+                keyPassword = System.getenv("KEY_PASSWORD")
+            }
+        }
+    }
     buildTypes {
         release {
-            // Personal fork: sign the optimized build with the debug key so
-            // CI can produce an installable APK. R8 + resource shrinking
-            // were already configured but CI only built the debug variant,
-            // which is debuggable and unoptimized.
-            signingConfig = signingConfigs.getByName("debug")
+            // R8 + resource shrinking were already configured but CI only
+            // built the debug variant, which is debuggable and unoptimized.
+            // Fall back to the debug key for local builds without secrets.
+            signingConfig = if (!System.getenv("KEYSTORE_PATH").isNullOrBlank()) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
             isDebuggable = false
             isMinifyEnabled = true
             isShrinkResources = true
