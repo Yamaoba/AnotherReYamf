@@ -1,5 +1,7 @@
 package com.mja.reyamf.manager.sidebar
 
+import android.content.Context
+
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
@@ -38,7 +40,6 @@ import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationCompat
-import androidx.preference.PreferenceManager
 import com.mja.reyamf.xposed.utils.dpToPx
 import kotlin.math.abs
 import com.juanarton.batterysense.batterymonitorservice.ServiceState
@@ -228,7 +229,7 @@ class SidebarService : Service() {
     }
 
     private fun readSwipeToExpandPref(): Boolean =
-        PreferenceManager.getDefaultSharedPreferences(this)
+        getSharedPreferences("${packageName}_preferences", Context.MODE_PRIVATE)
             .getBoolean(ConfigDataSource.KEY_SIDEBAR_SWIPE_TO_EXPAND, true)
 
     private fun applySwipeToExpand(enabled: Boolean) {

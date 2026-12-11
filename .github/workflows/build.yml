@@ -1,0 +1,109 @@
+name: Build release APK
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+# A push to a PR branch used to trigger both a push run and a PR run
+# for the same commit. Keep one run per ref, and pass the workflow
+# token to setup-java so resolving the JetBrains JDK version does
+# not hit the unauthenticated GitHub API rate limit.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Check out
+        uses: actions/checkout@v5
+        with:
+          # build.gradle.kts reads the git hash for versionName
+          fetch-depth: 0
+
+      # gradle/gradle-daemon-jvm.properties requires a JetBrains 21
+      # daemon JVM, and app/build.gradle.kts requires a Java 17
+      # compile toolchain. Install both, JetBrains last so it
+      # becomes JAVA_HOME and the Gradle daemon can start.
+      - name: Set up JDK 17 (compile toolchain)
+        uses: actions/setup-java@v5
+        with:
+          java-version: '17'
+          distribution: temurin
+          token: ${{ github.token }}
+
+      - name: Set up JetBrains JDK 21 (Gradle daemon)
+        uses: actions/setup-java@v5
+        with:
+          java-version: '21'
+          distribution: jetbrains
+          token: ${{ github.token }}
+
+      # Do NOT use android-actions/setup-android@v3 here.
+      # Its default installs the deprecated 'tools' package, which
+      # was removed from cmdline-tools 16.0, so it fails with
+      # "Failed to find package 'tools'".
+      # ubuntu-latest already ships the Android SDK in $ANDROID_HOME.
+      - name: Install Android platforms
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | sort | tail -n 1)
+          fi
+          echo "Using $SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          # API 37 packages carry a minor version: android-37.0, not android-37
+          "$SDKMANAGER" "platforms;android-37.0" "platforms;android-36"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      # Stable signing key from repo secrets, so every build installs
+      # over the previous APK. Without the secret the build falls back
+      # to a per-run debug key.
+      - name: Decode signing keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.p12"
+            echo "KEYSTORE_PATH=$RUNNER_TEMP/release.p12" >> "$GITHUB_ENV"
+            echo "Using stable release signing key"
+            ls -l "$RUNNER_TEMP/release.p12"
+          else
+            echo "No KEYSTORE_BASE64 secret, falling back to debug key"
+          fi
+
+      # Fail fast if the secret was pasted incompletely, instead of
+      # after the full release build in packageRelease.
+      - name: Verify signing keystore
+        if: env.KEYSTORE_PATH != ''
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        run: |
+          keytool -list -keystore "$KEYSTORE_PATH" -storetype PKCS12 \
+            -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS"
+
+      - name: Build release APK
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleRelease --stacktrace --no-daemon
+
+      - name: Upload release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: AnotherReYamf-release
+          path: app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 7
