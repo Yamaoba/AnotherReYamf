@@ -1,15 +1,40 @@
-*.iml
-.gradle
-/local.properties
-/.idea/caches
-/.idea/libraries
-/.idea/modules.xml
-/.idea/workspace.xml
-/.idea/navEditor.xml
-/.idea/assetWizardSettings.xml
-.DS_Store
-/build
-/captures
-.externalNativeBuild
-.cxx
+# Gradle / Android build output
+.gradle/
+**/build/
+captures/
+.externalNativeBuild/
+.cxx/
+.kotlin/
+
+# Local configuration
 local.properties
+*.iml
+
+# IDE
+.idea/
+*.iws
+*.ipr
+
+# Signing keys and secrets - never commit these.
+# CI signing comes from GitHub Actions secrets instead.
+*.keystore
+*.jks
+*.p12
+keystore.properties
+signing.properties
+SECRETS.txt
+KEYSTORE_BASE64.txt
+.env
+.env.*
+
+# Built artifacts
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+
+# Logs and OS files
+*.log
+.DS_Store
+Thumbs.db
