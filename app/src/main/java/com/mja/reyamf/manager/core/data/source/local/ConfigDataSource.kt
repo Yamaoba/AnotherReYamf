@@ -2,7 +2,6 @@ package com.mja.reyamf.manager.core.data.source.local
 
 import android.content.Context
 import android.content.SharedPreferences
-import androidx.preference.PreferenceManager
 import com.mja.reyamf.common.gson
 import com.mja.reyamf.common.model.Config
 import com.mja.reyamf.manager.services.YAMFManagerProxy
@@ -26,16 +25,16 @@ class ConfigDataSource @Inject constructor(
         const val DEFAULT_SIDEBAR_PILL_HEIGHT = 75
 
         fun readPillWidth(context: Context): Float =
-            PreferenceManager.getDefaultSharedPreferences(context)
+            context.getSharedPreferences("${context.packageName}_preferences", Context.MODE_PRIVATE)
                 .getFloat(KEY_SIDEBAR_PILL_WIDTH, DEFAULT_SIDEBAR_PILL_WIDTH)
 
         fun readPillHeight(context: Context): Int =
-            PreferenceManager.getDefaultSharedPreferences(context)
+            context.getSharedPreferences("${context.packageName}_preferences", Context.MODE_PRIVATE)
                 .getInt(KEY_SIDEBAR_PILL_HEIGHT, DEFAULT_SIDEBAR_PILL_HEIGHT)
     }
 
     private val preferences: SharedPreferences =
-        PreferenceManager.getDefaultSharedPreferences(context)
+        context.getSharedPreferences("${context.packageName}_preferences", Context.MODE_PRIVATE)
 
     private val _config = MutableStateFlow(loadConfig())
     val config: StateFlow<Config> = _config.asStateFlow()

@@ -31,9 +31,6 @@ import android.view.animation.Animation
 import android.view.animation.ScaleAnimation
 import android.widget.ImageView
 import android.widget.LinearLayout
-import com.bumptech.glide.Glide
-import com.bumptech.glide.load.resource.bitmap.CenterCrop
-import com.bumptech.glide.load.resource.drawable.DrawableTransitionOptions
 import com.mja.reyamf.common.gson
 import com.mja.reyamf.common.model.StartCmd
 import com.mja.reyamf.common.onException

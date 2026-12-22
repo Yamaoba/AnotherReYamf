@@ -13,7 +13,7 @@ A fork of YAMF (forked from [YAMFSquared](https://github.com/kaii-lb/YAMFsquared
 
 ## Features
 - Launch from recents app icon
-- Launch by home button long press (read further)
+- Launch from the right-edge sidebar pill
 - Launch from app icon long press from homescreen/app drawer
 - Launch from taskbar
 - Multiple window support
@@ -28,13 +28,15 @@ A fork of YAMF (forked from [YAMFSquared](https://github.com/kaii-lb/YAMFsquared
 ## My Changes
 - Fix crash on Android 15
 - Added sidebar. From app list window, long press app icon until the phone vibrate to add app to sidebar.
+- Sidebar on by default on the right edge; App List is a 6-column grid with a Sidebar header (Pin / Max / Close).
 - Removed custom dpi, replace with auto density according to window size. Increase 'Reduce DPI' number from setting if you feel the app appearance is too big. Setting this value too big may cause crash (I recommended value between 50-100)
 
-## Launch by home button long press (or swipe gesture)
-- Be willing to give up google assistant
-- Go to Settings -> Assistant App
-- Change it to reYAMF
-- Profit
+## Launch (no Assistant needed)
+
+AnotherReYamf does not replace the Assistant. Launch it from the
+right-edge sidebar pill, a Quick Settings tile, the Recents app icon,
+or a long press on an app icon. The old home-button long-press
+trigger (VoiceInteractionService) was removed.
 
 ## How to install
 - Grab the latest APK from the [releases section](https://github.com/JuanArton/YAMFsquared/releases)

@@ -62,10 +62,9 @@
             </intent-filter>
         </activity>
 
-        <service
-            android:name=".manager.services.CurrentToFloatingService"
-            android:exported="false"
-            android:label="Move To Floating Service" />
+        <!-- Assistant trigger removed in AnotherReYamf: CurrentToFloatingService
+             (VoiceInteractionService) made reYAMF the default Assistant.
+             Sidebar, QS tiles, Recents and the broadcast trigger remain. -->
         <service
             android:name=".manager.services.QSNewWindowService"
             android:exported="true"

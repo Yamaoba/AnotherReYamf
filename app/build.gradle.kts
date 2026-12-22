@@ -40,8 +40,36 @@ android {
             )
         )
     }
+    signingConfigs {
+        create("release") {
+            // Stable CI signing key, supplied through environment variables
+            // from GitHub Actions secrets. Without it the signature changes
+            // on every CI run and Android refuses to install over the
+            // previous APK, which also resets the LSPosed scope.
+            val keystorePath = System.getenv("KEYSTORE_PATH")
+            if (!keystorePath.isNullOrBlank()) {
+                storeFile = file(keystorePath)
+                // The CI keystore is PKCS12; without this AGP assumes JKS
+                // from the .keystore extension and fails with EOFException
+                // in packageRelease.
+                storeType = "PKCS12"
+                storePassword = System.getenv("KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("KEY_ALIAS")
+                keyPassword = System.getenv("KEY_PASSWORD")
+            }
+        }
+    }
     buildTypes {
         release {
+            // R8 + resource shrinking were already configured but CI only
+            // built the debug variant, which is debuggable and unoptimized.
+            // Fall back to the debug key for local builds without secrets.
+            signingConfig = if (!System.getenv("KEYSTORE_PATH").isNullOrBlank()) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
+            isDebuggable = false
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
@@ -72,12 +100,10 @@ dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.activity)
-    implementation(libs.androidx.constraintlayout)
-    implementation(libs.androidx.wear)
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.graphics)
-    implementation(libs.androidx.compose.ui.tooling.preview)
+    debugImplementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.activity.ktx)
@@ -86,7 +112,6 @@ dependencies {
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
-    implementation(libs.androidx.preference.ktx)
 
     compileOnly(project(":android-stub"))
     compileOnly(libs.rikka.hidden.stub)
@@ -108,8 +133,6 @@ dependencies {
     //material
     implementation(libs.material)
 
-    //glide
-    implementation (libs.glide)
 
     //room
     implementation(libs.androidx.room.runtime)
