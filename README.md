@@ -74,6 +74,13 @@ trigger (VoiceInteractionService) was removed.
                 </a>
             </td>
             <td align="center">
+                <a href="https://github.com/Yamaoba">
+                    <img src="https://avatars.githubusercontent.com/u/72586954?v=4" width="100;" alt="Yamaoba"/>
+                    <br />
+                    <sub><b>Aoba Yamashiro</b></sub>
+                </a>
+            </td>
+            <td align="center">
                 <a href="https://github.com/duzhaokun123">
                     <img src="https://avatars.githubusercontent.com/u/39830683?v=4" width="100;" alt="duzhaokun123"/>
                     <br />
